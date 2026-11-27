@@ -14,6 +14,7 @@ Use a three-line table when the template or user requires it.
 - Repeat the header row when the table spans pages.
 - Keep the caption outside the table and adjacent to it.
 - Copy the reference's font, size, paragraph spacing, and alignment. Do not assume all three-line-table body text is centered if the reference uses semantic alignment.
+- When building with `scripts/word_report.ps1`, pass `"style": "three-line"` on the `table` block to apply 1.5pt top/bottom rules, a 0.75pt header separator, bold header text, unshaded cells, content-aware column widths, `AllowBreakAcrossPages = 0`, anti-orphan header `KeepWithNext`, and keep-together on small tables (≤6 rows).
 
 ## When the user says not to use three-line tables
 

@@ -59,7 +59,7 @@ Read [plan schema and automation](references/vbs-word-automation.md). Prefer reu
 4. Run `word_report.ps1 -Mode build -Source <template> -Plan <plan.json> -Out <result.docx>`. It retains the template, batches text insertion, applies effective roles, makes a real TOC, updates fields, repaginates and verifies generated paragraphs. Unsupported structures fail explicitly.
 5. Keep original hashes, profile, plan and concise QA ledger task-local. Request summaries and failures rather than dumping XML/JSON, all source files or entire page text into model context.
 
-Tables: read [table rules](references/academic-tables.md); copy reference examples where present. New plain tables use unshaded cells, readable borders, consistent padding and repeated headers. Follow explicit template directions. Figures use structured roles and inspected exports; mark implemented/planned boundaries in diagrams and prose.
+Tables & equations: read [table rules](references/academic-tables.md); copy reference examples where present. New plain tables use unshaded cells, readable borders, consistent padding, repeated headers with anti-orphan protection, and `"style": "three-line"` when academic three-line tables fit the template. Render display formulas as native editable Word OMML (`kind: "equation"`) rather than plain text, and avoid `U+3000`/`U+2007` special whitespace or artificial per-subsection page breaks. Figures use structured roles and inspected exports; mark implemented/planned boundaries in diagrams and prose.
 
 ## Bounded verification
 

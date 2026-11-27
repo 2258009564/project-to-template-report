@@ -20,7 +20,7 @@ function Select-WordRuntime {
 
 function Invoke-WordRuntime {
  param([string]$Runtime,[string]$ScriptPath,[System.Collections.IDictionary]$BoundParameters)
- if($env:OS -ne 'Windows_NT'){throw 'Word COM automation requires Windows and Microsoft Word.'}
+ if([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT){throw 'Word COM automation requires Windows and Microsoft Word.'}
  $pwsh=Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
  $pwshPath=if($pwsh){$pwsh.Source}else{$null}
  if(-not $pwshPath -and $env:ProgramFiles){

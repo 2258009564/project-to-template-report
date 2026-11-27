@@ -51,10 +51,15 @@ Cache invalidates on SHA-256/schema change. Profiles include Word table paragrap
 Role `sample` is mandatory. Optional `font`, `paragraph`, `outline` override only named properties. Explicit corrections may remove red instructions or normalize an inconsistent body indent. Undefined mixed values (9999999) must be resolved. Resume headings can use outline 10 to stay outside TOC.
 
 Blocks:
-- `text`: role, text and optional page_break_before.
+- `text`: role, text and optional `page_break_before`. Use `page_break_before` only for major chapter starts or required page boundaries; never force a page break before every subsection to pad length.
 - `toc`: heading role and text; engine makes an actual Word TOC for outline 1–2.
-- `image`: role, absolute path, width_cm; caption follows as a separate text block.
-- `table`: role and rectangular rows of strings; text-area width, unshaded cells, repeated header; caption precedes as a text block.
+- `image`: role, absolute path, `width_cm`; caption follows as a separate text block.
+- `table`: role, rectangular `rows` of strings, and optional `style` (`"grid"` default or `"three-line"` for academic three-line tables with 1.5pt top/bottom rules, 0.75pt header rule, bold header, auto-fit column widths, and keep-together on small tables ≤6 rows); unshaded cells, repeated header with anti-orphan `KeepWithNext`, `AllowBreakAcrossPages=0`; caption precedes as a text block.
+- `equation`: role, UnicodeMath `text`, and optional right-aligned `number` (e.g. `"(1)"`). Engine inserts a native editable Word OMML equation (`OMaths.Add` + `BuildUp` in Cambria Math) and places the tab-aligned number outside the math object after buildup so operators like `min`/`max` cannot absorb the number. Use upright quoted subscripts such as `C_"max"`, `LB_m^"ht"`, and colon set-builder syntax `{ u ∈ A : ... }` when needed for clean UnicodeMath buildup.
+
+Whitespace and code indentation hygiene:
+- Generated blocks reject full-width ideographic spaces (`U+3000`, shown as `□` when Word formatting marks `¶` are enabled) and figure spaces (`U+2007`) by default unless `"allow_special_spaces": true` is explicitly set. Use normal ASCII spaces (`U+0020`) in captions and define native Word `LeftIndent` roles (e.g. `code0`..`codeN`) for code/pseudocode nesting instead of fake Unicode indentation spaces.
+- `word_runtime.ps1` detects Windows via `[Environment]::OSVersion.Platform` so tool shells that omit `$env:OS` still launch Word COM cleanly.
 
 The engine bookmarks generated blocks before TOC expansion, so range movement does not invalidate verification. Caption/image keep behavior is set via roles. Cover cells preserve existing font/paragraph formatting and only their text changes.
 

@@ -7,6 +7,8 @@
 - Required and protected text checks both pass.
 - Section, table, caption, image, heading, bookmark, content-control, and field counts match the content map.
 - No placeholder tokens, internal notes, tool citations, temporary paths, or stale version text remain.
+- No stray special whitespace (`U+3000` full-width `□` marks or `U+2007` figure spaces) appears in generated captions, prose, or code blocks; code/pseudocode indentation uses native paragraph `LeftIndent` roles rather than Unicode padding characters.
+- Mathematical formulas render as native editable Word OMML equations (`kind: "equation"`) with intact right-aligned numbers and no raw `_`/`^` markup left in body prose.
 - Internal Drawio and PNG working sets contain one matching pair per inserted diagram when editable diagram sources are part of the workflow.
 
 Run:
@@ -51,8 +53,8 @@ Check:
 - table widths, merges, borders, row breaks, repeated headers, shading, and alignment;
 - complete figures, connector readability, caption adjacency, and image sharpness;
 - headers, footers, page numbers, TOC, references, and final page;
-- blank or nearly blank pages that were not present in the reference;
-- clipping, overlap, missing glyphs, shifted shapes, orphans, and large unexplained gaps.
+- blank or nearly blank pages that were not present in the reference, including artificial page breaks before every subsection or 2–4 line chapter-end spillover pages;
+- clipping, overlap, missing glyphs, connectors routing through diagram boxes, shifted shapes, orphans, and large unexplained gaps.
 
 A GBK `UnicodeDecodeError` from the renderer's output reader does not prove failure. If page PNGs were produced, inspect them before deciding.
 

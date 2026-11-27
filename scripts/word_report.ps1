@@ -86,10 +86,17 @@ try{
   # Cover edits may shift character offsets; re-resolve the exact boundary.
   $found=@();foreach($p in $target.Paragraphs){if($p.Range.Text.Trim([char]13,[char]7) -ceq $planData.replace_from){$found+=$p.Range.Start}}
   if($found.Count -ne 1){throw 'Boundary changed unexpectedly'};$start=[int]$found[0]
+  $allowSpecial=[bool]($planData.PSObject.Properties.Match('allow_special_spaces').Count -and $planData.allow_special_spaces)
   $blocks=@($planData.blocks);$texts=@();foreach($b in $blocks){
    if(-not $roles.ContainsKey([string]$b.role)){throw "Unknown role $($b.role)"}
-   if($b.kind -notin @('text','toc','image','table')){throw "Unsupported block $($b.kind)"}
-   if($b.kind -in @('image','table')){$texts+=' '}
+   if($b.kind -notin @('text','toc','image','table','equation')){throw "Unsupported block $($b.kind)"}
+   if(-not $allowSpecial){
+    $checkStrings=if($b.kind -eq 'table'){@($b.rows|ForEach-Object{$_})}elseif($b.kind -in @('text','toc','equation')){@([string]$b.text)}else{@()}
+    foreach($s in $checkStrings){
+     if($s.IndexOf([char]0x3000) -ge 0 -or $s.IndexOf([char]0x2007) -ge 0){throw "Forbidden special whitespace (U+3000/U+2007) in generated block; use standard spaces or paragraph LeftIndent"}
+    }
+   }
+   if($b.kind -in @('image','table','equation')){$texts+=' '}
    elseif($b.kind -eq 'toc'){$texts+=([string]$b.text+"`r ")}
    else{$texts+=[string]$b.text}
   }
@@ -122,16 +129,58 @@ try{
    }elseif($b.kind -eq 'table'){
     $rs=@($b.rows);$cols=@($rs[0]).Count;if($cols -lt 1){throw 'Empty table'}
     foreach($row in $rs){if(@($row).Count -ne $cols){throw 'Ragged table'}}
+    $tableStyle=if($b.PSObject.Properties.Match('style').Count -and $b.style){[string]$b.style}else{'grid'}
+    if($tableStyle -notin @('grid','three-line')){throw "Unsupported table style $tableStyle"}
     $r.End=$r.End-1;$r.Text='';$tb=$target.Tables.Add($r,$rs.Count,$cols)
-    $tb.AllowAutoFit=$false;$tb.PreferredWidthType=2;$tb.PreferredWidth=100
-    $tb.Borders.Enable=1;$tb.Shading.BackgroundPatternColor=-16777216
-    $tb.TopPadding=4;$tb.BottomPadding=4;$tb.LeftPadding=5;$tb.RightPadding=5
-    $tb.Rows.Item(1).HeadingFormat=-1
-    for($ri=0;$ri -lt $rs.Count;$ri++){for($ci=0;$ci -lt $cols;$ci++){
-     $cell=$tb.Cell($ri+1,$ci+1);$cell.Range.Text=[string]$rs[$ri][$ci];$cell.VerticalAlignment=1
-     $cell.Range.Style=$target.Styles.Item('WR_'+[string]$b.role)
-    }}
+    $tb.Shading.Texture=0;$tb.Shading.BackgroundPatternColor=-16777216
+    $tb.Rows.Alignment=1
+    $tb.TopPadding=3.5;$tb.BottomPadding=3.5;$tb.LeftPadding=4.5;$tb.RightPadding=4.5
+    for($ri=0;$ri -lt $rs.Count;$ri++){
+     $rowObj=$tb.Rows.Item($ri+1);$rowObj.AllowBreakAcrossPages=0
+     for($ci=0;$ci -lt $cols;$ci++){
+      $cell=$tb.Cell($ri+1,$ci+1);$cell.Range.Text=[string]$rs[$ri][$ci];$cell.VerticalAlignment=1
+      $cell.Range.Style=$target.Styles.Item('WR_'+[string]$b.role)
+      $cell.Shading.Texture=0;$cell.Shading.BackgroundPatternColor=-16777216
+     }
+    }
+    $hdr=$tb.Rows.Item(1);$hdr.HeadingFormat=-1;$hdr.Range.ParagraphFormat.KeepWithNext=-1
+    if($tableStyle -eq 'three-line'){
+     foreach($bIdx in -1,-2,-3,-4,-5,-6){$tb.Borders.Item($bIdx).LineStyle=0}
+     $tb.Borders.Item(-1).LineStyle=1;$tb.Borders.Item(-1).LineWidth=12;$tb.Borders.Item(-1).Color=0
+     $tb.Borders.Item(-3).LineStyle=1;$tb.Borders.Item(-3).LineWidth=12;$tb.Borders.Item(-3).Color=0
+     $hdr.Range.Font.Bold=-1;$hdr.Borders.Item(-3).LineStyle=1;$hdr.Borders.Item(-3).LineWidth=6;$hdr.Borders.Item(-3).Color=0
+     if($rs.Count -le 6){for($ri=1;$ri -lt $rs.Count;$ri++){$tb.Rows.Item($ri).Range.ParagraphFormat.KeepWithNext=-1}}
+     $sec=$target.Sections.Item($tb.Range.Information(2))
+     $tw=[double]($sec.PageSetup.PageWidth-$sec.PageSetup.LeftMargin-$sec.PageSetup.RightMargin)
+     $tb.AutoFitBehavior(1);$tb.PreferredWidthType=3;$tb.PreferredWidth=$tw
+    }else{
+     $tb.AllowAutoFit=$false;$tb.PreferredWidthType=2;$tb.PreferredWidth=100;$tb.Borders.Enable=1
+    }
     $target.Bookmarks.Add($ranges[$i],$tb.Range)|Out-Null
+   }elseif($b.kind -eq 'equation'){
+    $expr=[string]$b.text;$num=if($b.PSObject.Properties.Match('number').Count -and $b.number){[string]$b.number}else{''}
+    $r.End=$r.End-1
+    $sec=$target.Sections.Item($r.Information(2))
+    $tw=[double]($sec.PageSetup.PageWidth-$sec.PageSetup.LeftMargin-$sec.PageSetup.RightMargin)
+    if($num){
+     # Place a trailing space outside the OMath range before BuildUp, then replace it with tab+number
+     # so operators like min/max cannot absorb the equation number during BuildUp.
+     $r.Text="`t$expr "
+     $r.ParagraphFormat.Alignment=0;$r.ParagraphFormat.FirstLineIndent=0;$r.ParagraphFormat.TabStops.ClearAll()
+     $r.ParagraphFormat.TabStops.Add([double]($tw/2.0),1)|Out-Null;$r.ParagraphFormat.TabStops.Add($tw,2)|Out-Null
+     $eq=$target.Range($r.Start+1,$r.Start+1+$expr.Length)
+     $eq.Font.NameAscii='Cambria Math';$eq.Font.NameOther='Cambria Math'
+     $om=$target.OMaths.Add($eq);$om.OMaths.Item(1).BuildUp()
+     $pRange=$r.Paragraphs.Item(1).Range
+     $tail=$target.Range($pRange.End-2,$pRange.End-1);$tail.Text="`t$num"
+     $tail.Font.NameAscii='Times New Roman';$tail.Font.NameOther='Times New Roman';$tail.Font.Bold=0
+    }else{
+     $r.Text=$expr
+     $eq=$target.Range($r.Start,$r.Start+$expr.Length)
+     $eq.Font.NameAscii='Cambria Math';$eq.Font.NameOther='Cambria Math'
+     $om=$target.OMaths.Add($eq);$om.OMaths.Item(1).BuildUp()
+    }
+    $target.Bookmarks.Add($ranges[$i],$r.Paragraphs.Item(1).Range)|Out-Null
    }elseif($b.kind -eq 'toc'){
     # Insert strictly inside the reserved TOC block, never at the next heading's bookmark boundary.
     $r.Start=$r.Start+([string]$b.text).Length+1;$r.End=$r.Start+1;$r.Text='';$r.Collapse(1)
@@ -159,7 +208,7 @@ try{
    foreach($key in $role.paragraph.Keys){if($key -eq 'PageBreakBefore' -and $b.page_break_before){continue};$actual=$r.ParagraphFormat.$key;$expected=$role.paragraph[$key];if([Math]::Abs([double]$actual-[double]$expected) -gt 0.6){$errors+="Block $i paragraph.$key expected=$expected actual=$actual"}}
    $checked++
   }
-  $qa=[ordered]@{source_sha256=$hash;pages=$target.ComputeStatistics(2);sections=$target.Sections.Count;toc=$target.TablesOfContents.Count;checked_text_blocks=$checked;errors=$errors;locations=$locations}
+  $qa=[ordered]@{source_sha256=$hash;pages=$target.ComputeStatistics(2);sections=$target.Sections.Count;toc=$target.TablesOfContents.Count;omaths=$target.OMaths.Count;tables=$target.Tables.Count;checked_text_blocks=$checked;errors=$errors;locations=$locations}
   JsonSave $qa ($Out+'.qa.json')
   if($errors.Count){throw ('Verification: '+($errors -join '; '))}
   $target.Save();if($planData.pdf){$target.ExportAsFixedFormat([string]$planData.pdf,17)}

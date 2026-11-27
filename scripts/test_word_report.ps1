@@ -32,20 +32,49 @@ if($cache -notcontains 'CACHE HIT'){throw 'Cache reuse failed'}
 $legacyCache=& $engine -Mode inspect -Source $source -Out $profile -Runtime $Runtime
 if($legacyCache -notcontains 'CACHE HIT' -or [IO.File]::ReadAllBytes($profile)[0] -eq 239){throw 'Legacy cache BOM normalization failed'}
 $plan=@{
- replace_from='目录';roles=@{title=@{sample=2;outline=10};h1=@{sample=3;outline=1};body=@{sample=5;outline=10}}
- cover_cells=@();blocks=@(@{kind='toc';role='title';text='目录'},@{kind='text';role='h1';text='一、验收'},@{kind='text';role='body';text='中文直接格式保真验证。'})
- required=@('封面文本','中文直接格式保真验证');forbidden=@('未填占位符')
+ replace_from='目录';roles=@{
+  title=@{sample=2;outline=10};h1=@{sample=3;outline=1};body=@{sample=5;outline=10}
+  formula=@{sample=5;outline=10;paragraph=@{Alignment=1;FirstLineIndent=0}}
+  tbl=@{sample=5;outline=10;font=@{Size=10.5};paragraph=@{Alignment=1;FirstLineIndent=0}}
+ }
+ cover_cells=@();blocks=@(
+  @{kind='toc';role='title';text='目录'},
+  @{kind='text';role='h1';text='一、验收'},
+  @{kind='text';role='body';text='中文直接格式保真验证。'},
+  @{kind='equation';role='formula';text='min(C_"max"), C_"max" ≥ S(u) + p(u)';number='(1)'},
+  @{kind='table';role='tbl';style='three-line';rows=@(@('列一','列二'),@('甲','11'),@('乙','55'))}
+ )
+ required=@('封面文本','中文直接格式保真验证','(1)','列一','55');forbidden=@('未填占位符')
 }
 $path=Join-Path $WorkDir 'plan.json';Write-WordJson -Value $plan -Path $path
 $output=Join-Path $WorkDir 'result.docx'
 & $engine -Mode build -Source $source -Plan $path -Out $output -Runtime $Runtime
 $qa=Get-Content ($output+'.qa.json') -Raw -Encoding UTF8|ConvertFrom-Json
-if($qa.errors.Count -or $qa.toc -ne 1 -or $qa.checked_text_blocks -ne 2){throw 'Build verification failed'}
+if($qa.errors.Count -or $qa.toc -ne 1 -or $qa.omaths -ne 1 -or $qa.tables -ne 1 -or $qa.checked_text_blocks -ne 2){throw 'Build verification failed'}
+# Verify three-line table borders & native OMML equation directly in the built DOCX
+$app=$null;$doc=$null
+try{
+ $app=New-Object -ComObject Word.Application;$app.Visible=$false;$app.DisplayAlerts=0
+ $doc=$app.Documents.Open($output,$false,$true,$false)
+ if($doc.OMaths.Count -ne 1){throw 'Expected 1 native OMath equation'}
+ $tb=$doc.Tables.Item(1)
+ if($tb.Borders.Item(-2).LineStyle -ne 0 -or $tb.Borders.Item(-1).LineStyle -ne 1 -or $tb.Rows.Item(1).Borders.Item(-3).LineStyle -ne 1 -or $tb.Rows.Item(1).Range.Font.Bold -ne -1){throw 'Three-line table formatting mismatch'}
+}finally{if($doc){$doc.Close(0)};if($app){$app.Quit()}}
+# Verify special-whitespace guard rejects U+3000 and U+2007 in generated blocks
+$badSpacePlan=@{
+ replace_from='目录';roles=@{body=@{sample=5;outline=10}};cover_cells=@()
+ blocks=@(@{kind='text';role='body';text=('图1-1'+[char]0x3000+'全角空格测试')})
+ required=@();forbidden=@()
+}
+Write-WordJson -Value $badSpacePlan -Path $path
+$spaceRejected=$false
+try{& $engine -Mode build -Source $source -Plan $path -Out (Join-Path $WorkDir 'bad_space.docx') -Runtime $Runtime}catch{$spaceRejected=$_.Exception.Message -match 'special whitespace'}
+if(-not $spaceRejected -or (Test-Path (Join-Path $WorkDir 'bad_space.docx'))){throw 'Special-whitespace fail-closed check failed'}
 $plan.roles.body.font=@{Size=9999999}
 Write-WordJson -Value $plan -Path $path
 $rejected=$false
 try{& $engine -Mode build -Source $source -Plan $path -Out (Join-Path $WorkDir 'must_not_exist.docx') -Runtime $Runtime}catch{$rejected=$_.Exception.Message -match 'mixed font'}
 if(-not $rejected -or (Test-Path (Join-Path $WorkDir 'must_not_exist.docx'))){throw 'Mixed-format fail-closed check failed'}
 if((Get-FileHash $source).Hash -ne $hash){throw 'Source mutation'}
-Write-WordJson -Value @{passed=5;runtime=$PSVersionTable.PSVersion.ToString();checks=@('effective direct formatting','SHA256 cache reuse','real TOC and role verification','mixed-value rejection','source hash unchanged')} -Path (Join-Path $WorkDir 'test_result.json')
-Write-Output 'TEST PASS: 5 behavioral checks'
+Write-WordJson -Value @{passed=8;runtime=$PSVersionTable.PSVersion.ToString();checks=@('effective direct formatting','SHA256 cache reuse','real TOC and role verification','native OMML equation with right-aligned number','academic three-line table formatting','special-whitespace rejection','mixed-value rejection','source hash unchanged')} -Path (Join-Path $WorkDir 'test_result.json')
+Write-Output 'TEST PASS: 8 behavioral checks'
