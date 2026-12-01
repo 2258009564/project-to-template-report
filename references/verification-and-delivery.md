@@ -7,7 +7,8 @@
 - Required and protected text checks both pass.
 - Section, table, caption, image, heading, bookmark, content-control, and field counts match the content map.
 - No placeholder tokens, internal notes, tool citations, temporary paths, or stale version text remain.
-- No stray special whitespace (`U+3000` full-width `□` marks or `U+2007` figure spaces) appears in generated captions, prose, or code blocks; code/pseudocode indentation uses native paragraph `LeftIndent` roles rather than Unicode padding characters.
+- No stray special whitespace (`U+3000` full-width `□` marks or `U+2007` figure spaces) appears in generated captions, prose, or code blocks; code snippets use unnumbered 1×1 `kind: "code"` boxes with VS Code Light+ syntax highlighting (no `表x-x` caption, no credentials, no awkward line wraps) or native paragraph `LeftIndent` roles when unboxed pseudocode is explicitly requested.
+- No stray paragraph pagination black-square marks (`▪` in Word formatting-mark view): verify `<w:keepLines/>`, `<w:keepNext/>`, `<w:pageBreakBefore/>`, and bogus `<w:outlineLvl/>` are absent on normal body prose, code-box lines, and table cells unless explicitly required by a chapter boundary or heading role.
 - Mathematical formulas render as native editable Word OMML equations (`kind: "equation"`) with intact right-aligned numbers and no raw `_`/`^` markup left in body prose.
 - Internal Drawio and PNG working sets contain one matching pair per inserted diagram when editable diagram sources are part of the workflow.
 

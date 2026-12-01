@@ -19,6 +19,23 @@ function Props($obj,$names){$h=[ordered]@{};foreach($n in $names){$h[$n]=$obj.$n
 function Geometry($doc){$a=@();foreach($s in $doc.Sections){$a+=,(Props $s.PageSetup @('PageWidth','PageHeight','TopMargin','BottomMargin','LeftMargin','RightMargin','HeaderDistance','FooterDistance','Orientation','DifferentFirstPageHeaderFooter'))};return ,$a}
 function JsonSave($obj,$path){Write-WordJson -Value $obj -Path $path}
 function IsMixed($v){return ($v -is [ValueType] -and [double]$v -eq 9999999)}
+function WordRgb([int]$r,[int]$g,[int]$b){return ($r+($g*256)+($b*65536))}
+function Get-VsCodeLightColor([string]$tokType,[string]$tok,[string]$prevTok,[string]$nextChar){
+ if($tokType -eq 'comment'){return WordRgb 0 128 0}      # #008000
+ if($tokType -eq 'string'){return WordRgb 163 21 21}     # #A31515
+ if($tokType -eq 'number'){return WordRgb 9 134 88}      # #098658
+ if($tokType -eq 'ident'){
+  if($tok -cin @('if','elif','else','for','while','return','import','from','as','with','try','except','finally','in','break','continue','pass','raise','yield','assert','switch','case','catch','throw')){return WordRgb 175 0 219} # #AF00DB
+  if($tok -cin @('def','class','lambda','and','or','not','is','True','False','None','global','nonlocal','del','const','let','var','function','public','private','static','void','null','true','false') -or $tok -cin @('SELECT','FROM','WHERE','JOIN','ON','ORDER','BY','LIMIT','ASC','DESC','GROUP','AS','INSERT','INTO','VALUES','CREATE','TABLE')){return WordRgb 0 0 255} # #0000FF
+  if($prevTok -ceq 'def' -or $prevTok -ceq 'function'){return WordRgb 121 94 38} # #795E26
+  if($prevTok -ceq 'class'){return WordRgb 38 127 153}   # #267F99
+  if($tok -cin @('np','pd','plt','re','jieba','xlrd','csv','json','pathlib','string','mdates','Counter','DataFrame','Series','Path','int','float','str','bool','dict','list','set','tuple','int64','float64')){return WordRgb 38 127 153} # #267F99
+  if($nextChar -eq '(' -or $tok -cin @('any','all','sum','len','min','max','range','enumerate','zip','sorted','round','abs','print','open')){return WordRgb 121 94 38} # #795E26
+  if($tok -cmatch '^[A-Z][A-Z0-9_]{1,}$' -and $tok.Contains('_')){return WordRgb 0 112 193} # #0070C1
+  return WordRgb 0 16 128                                # #001080
+ }
+ return 0
+}
 function SetWordProperty($obj,$key,$v){
  # Explicit conversion avoids PowerShell COM setter caching numeric types across dynamic member names.
  if($key -in @('Size','Spacing','SpaceBefore','SpaceAfter','LineSpacing','LeftIndent','RightIndent','FirstLineIndent')){$v=[float]$v}
@@ -89,14 +106,14 @@ try{
   $allowSpecial=[bool]($planData.PSObject.Properties.Match('allow_special_spaces').Count -and $planData.allow_special_spaces)
   $blocks=@($planData.blocks);$texts=@();foreach($b in $blocks){
    if(-not $roles.ContainsKey([string]$b.role)){throw "Unknown role $($b.role)"}
-   if($b.kind -notin @('text','toc','image','table','equation')){throw "Unsupported block $($b.kind)"}
+   if($b.kind -notin @('text','toc','image','table','equation','code')){throw "Unsupported block $($b.kind)"}
    if(-not $allowSpecial){
-    $checkStrings=if($b.kind -eq 'table'){@($b.rows|ForEach-Object{$_})}elseif($b.kind -in @('text','toc','equation')){@([string]$b.text)}else{@()}
+    $checkStrings=if($b.kind -eq 'table'){@($b.rows|ForEach-Object{$_})}elseif($b.kind -eq 'code'){if($b.PSObject.Properties.Match('lines').Count -and $b.lines){@($b.lines|ForEach-Object{[string]$_})}else{@([string]$b.text)}}elseif($b.kind -in @('text','toc','equation')){@([string]$b.text)}else{@()}
     foreach($s in $checkStrings){
      if($s.IndexOf([char]0x3000) -ge 0 -or $s.IndexOf([char]0x2007) -ge 0){throw "Forbidden special whitespace (U+3000/U+2007) in generated block; use standard spaces or paragraph LeftIndent"}
     }
    }
-   if($b.kind -in @('image','table','equation')){$texts+=' '}
+   if($b.kind -in @('image','table','equation','code')){$texts+=' '}
    elseif($b.kind -eq 'toc'){$texts+=([string]$b.text+"`r ")}
    else{$texts+=[string]$b.text}
   }
@@ -143,18 +160,58 @@ try{
       $cell.Shading.Texture=0;$cell.Shading.BackgroundPatternColor=-16777216
      }
     }
-    $hdr=$tb.Rows.Item(1);$hdr.HeadingFormat=-1;$hdr.Range.ParagraphFormat.KeepWithNext=-1
+    $hdr=$tb.Rows.Item(1);$hdr.HeadingFormat=-1
+    $keepTbl=[bool]($b.PSObject.Properties.Match('keep_together').Count -and $b.keep_together)
     if($tableStyle -eq 'three-line'){
      foreach($bIdx in -1,-2,-3,-4,-5,-6){$tb.Borders.Item($bIdx).LineStyle=0}
      $tb.Borders.Item(-1).LineStyle=1;$tb.Borders.Item(-1).LineWidth=12;$tb.Borders.Item(-1).Color=0
      $tb.Borders.Item(-3).LineStyle=1;$tb.Borders.Item(-3).LineWidth=12;$tb.Borders.Item(-3).Color=0
      $hdr.Range.Font.Bold=-1;$hdr.Borders.Item(-3).LineStyle=1;$hdr.Borders.Item(-3).LineWidth=6;$hdr.Borders.Item(-3).Color=0
-     if($rs.Count -le 6){for($ri=1;$ri -lt $rs.Count;$ri++){$tb.Rows.Item($ri).Range.ParagraphFormat.KeepWithNext=-1}}
+     if($keepTbl){for($ri=1;$ri -lt $rs.Count;$ri++){$tb.Rows.Item($ri).Range.ParagraphFormat.KeepWithNext=-1}}
      $sec=$target.Sections.Item($tb.Range.Information(2))
      $tw=[double]($sec.PageSetup.PageWidth-$sec.PageSetup.LeftMargin-$sec.PageSetup.RightMargin)
      $tb.AutoFitBehavior(1);$tb.PreferredWidthType=3;$tb.PreferredWidth=$tw
     }else{
      $tb.AllowAutoFit=$false;$tb.PreferredWidthType=2;$tb.PreferredWidth=100;$tb.Borders.Enable=1
+    }
+    $target.Bookmarks.Add($ranges[$i],$tb.Range)|Out-Null
+   }elseif($b.kind -eq 'code'){
+    $codeLines=if($b.PSObject.Properties.Match('lines').Count -and $b.lines){@($b.lines|ForEach-Object{[string]$_})}else{@(([string]$b.text -replace "`r`n","`n" -replace "`r","`n") -split "`n")}
+    if($codeLines.Count -lt 1){throw 'Empty code block'}
+    $codeLang=if($b.PSObject.Properties.Match('language').Count -and $b.language){([string]$b.language).ToLowerInvariant()}else{'python'}
+    $codeSize=if($b.PSObject.Properties.Match('font_size').Count -and $b.font_size){[float]$b.font_size}else{[float]8.5}
+    $r.End=$r.End-1;$r.Text=''
+    $sec=$target.Sections.Item($r.Information(2))
+    $tw=[double]($sec.PageSetup.PageWidth-$sec.PageSetup.LeftMargin-$sec.PageSetup.RightMargin)
+    $tb=$target.Tables.Add($r,1,1)
+    $tb.AllowAutoFit=$false;$tb.PreferredWidthType=3;$tb.PreferredWidth=$tw;$tb.Rows.Alignment=1
+    $tb.TopPadding=3.5;$tb.BottomPadding=3.5;$tb.LeftPadding=7.5;$tb.RightPadding=7.0
+    $tb.Rows.Item(1).AllowBreakAcrossPages=0
+    $borderColor=WordRgb 208 215 222 # #D0D7DE
+    foreach($bIdx in -1,-2,-3,-4){$tb.Borders.Item($bIdx).LineStyle=1;$tb.Borders.Item($bIdx).LineWidth=6;$tb.Borders.Item($bIdx).Color=$borderColor}
+    foreach($bIdx in -5,-6){$tb.Borders.Item($bIdx).LineStyle=0}
+    $cell=$tb.Cell(1,1);$cell.Width=$tw;$cell.VerticalAlignment=0
+    $cell.Shading.Texture=0;$cell.Shading.BackgroundPatternColor=WordRgb 248 249 250 # #F8F9FA
+    $joined=$codeLines -join "`r"
+    $cell.Range.Text=$joined
+    $cr=$target.Range($cell.Range.Start,$cell.Range.Start+$joined.Length)
+    $cr.Font.NameAscii='Consolas';$cr.Font.NameOther='Consolas';$cr.Font.NameFarEast='微软雅黑'
+    $cr.Font.Size=$codeSize;$cr.Font.Bold=0;$cr.Font.Italic=0;$cr.Font.Color=0
+    $cr.ParagraphFormat.Alignment=0;$cr.ParagraphFormat.SpaceBefore=0;$cr.ParagraphFormat.SpaceAfter=0
+    $cr.ParagraphFormat.LeftIndent=0;$cr.ParagraphFormat.RightIndent=0;$cr.ParagraphFormat.FirstLineIndent=0
+    $cr.ParagraphFormat.LineSpacingRule=4;$cr.ParagraphFormat.LineSpacing=[float]($codeSize*1.22)
+    $cr.ParagraphFormat.KeepWithNext=0;$cr.ParagraphFormat.KeepTogether=0;$cr.ParagraphFormat.PageBreakBefore=0;$cr.ParagraphFormat.OutlineLevel=10
+    if($codeLang -ne 'plain'){
+     $pat='(?<comment>#[^\r]*|//[^\r]*)|(?<string>(?:[rRbBfFuU]{0,2})(?:"(?:\\.|[^"\\\r])*"|''(?:\\.|[^''\\\r])*''))|(?<number>\b(?:0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b)|(?<ident>\b[A-Za-z_][A-Za-z0-9_]*\b)'
+     $rx=[regex]::new($pat)
+     $baseStart=$cell.Range.Start;$prevIdent=''
+     foreach($m in $rx.Matches($joined)){
+      $tt=if($m.Groups['comment'].Success){'comment'}elseif($m.Groups['string'].Success){'string'}elseif($m.Groups['number'].Success){'number'}else{'ident'}
+      $nextIdx=$m.Index+$m.Length;$nc=if($nextIdx -lt $joined.Length){$joined.Substring($nextIdx,1)}else{''}
+      $cVal=Get-VsCodeLightColor $tt $m.Value $prevIdent $nc
+      if($cVal -ne 0){$target.Range($baseStart+$m.Index,$baseStart+$m.Index+$m.Length).Font.Color=$cVal}
+      if($tt -eq 'ident'){$prevIdent=$m.Value}elseif($tt -ne 'comment'){$prevIdent=''}
+     }
     }
     $target.Bookmarks.Add($ranges[$i],$tb.Range)|Out-Null
    }elseif($b.kind -eq 'equation'){
@@ -208,7 +265,8 @@ try{
    foreach($key in $role.paragraph.Keys){if($key -eq 'PageBreakBefore' -and $b.page_break_before){continue};$actual=$r.ParagraphFormat.$key;$expected=$role.paragraph[$key];if([Math]::Abs([double]$actual-[double]$expected) -gt 0.6){$errors+="Block $i paragraph.$key expected=$expected actual=$actual"}}
    $checked++
   }
-  $qa=[ordered]@{source_sha256=$hash;pages=$target.ComputeStatistics(2);sections=$target.Sections.Count;toc=$target.TablesOfContents.Count;omaths=$target.OMaths.Count;tables=$target.Tables.Count;checked_text_blocks=$checked;errors=$errors;locations=$locations}
+  $codeBoxes=@($blocks|Where-Object kind -eq 'code').Count
+  $qa=[ordered]@{source_sha256=$hash;pages=$target.ComputeStatistics(2);sections=$target.Sections.Count;toc=$target.TablesOfContents.Count;omaths=$target.OMaths.Count;tables=$target.Tables.Count;code_boxes=$codeBoxes;checked_text_blocks=$checked;errors=$errors;locations=$locations}
   JsonSave $qa ($Out+'.qa.json')
   if($errors.Count){throw ('Verification: '+($errors -join '; '))}
   $target.Save();if($planData.pdf){$target.ExportAsFixedFormat([string]$planData.pdf,17)}

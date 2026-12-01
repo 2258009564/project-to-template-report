@@ -14,7 +14,15 @@ Use a three-line table when the template or user requires it.
 - Repeat the header row when the table spans pages.
 - Keep the caption outside the table and adjacent to it.
 - Copy the reference's font, size, paragraph spacing, and alignment. Do not assume all three-line-table body text is centered if the reference uses semantic alignment.
-- When building with `scripts/word_report.ps1`, pass `"style": "three-line"` on the `table` block to apply 1.5pt top/bottom rules, a 0.75pt header separator, bold header text, unshaded cells, content-aware column widths, `AllowBreakAcrossPages = 0`, anti-orphan header `KeepWithNext`, and keep-together on small tables (≤6 rows).
+- When building with `scripts/word_report.ps1`, pass `"style": "three-line"` on the `table` block to apply 1.5pt top/bottom rules, a 0.75pt header separator, bold header text, unshaded cells, content-aware column widths, `HeadingFormat`, and `AllowBreakAcrossPages = 0`. Avoid setting cell-level `KeepWithNext`/`KeepTogether` flags across every row by default so Word does not show left-margin black squares (`▪`); pass `"keep_together": true` only when a small table truly needs explicit keep-with-next protection.
+
+## Unnumbered 1×1 code container boxes
+
+When presenting source code snippets, use `kind: "code"` (an unnumbered 1×1 Word table acting as a code frame) rather than a numbered academic data table:
+
+- Do **not** add a `表x-x` table caption above a code box; keep data-table numbering independent.
+- Use a single thin outer border (`0.75pt`, `#D0D7DE`), subtle VS Code Light+ surface tint (`#F8F9FA`), `AllowBreakAcrossPages = 0`, and VS Code Default Light+ syntax colors (`Consolas` 8.5pt + `微软雅黑`).
+- Keep `KeepWithNext = 0`, `KeepTogether = 0`, and `OutlineLevel = 10` on all code lines inside the cell.
 
 ## When the user says not to use three-line tables
 

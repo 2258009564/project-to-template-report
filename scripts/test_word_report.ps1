@@ -41,24 +41,32 @@ $plan=@{
   @{kind='toc';role='title';text='目录'},
   @{kind='text';role='h1';text='一、验收'},
   @{kind='text';role='body';text='中文直接格式保真验证。'},
+  @{kind='code';role='body';language='python';lines=@('# 语法高亮测试','for i in range(3):','    msg = "ok"')},
   @{kind='equation';role='formula';text='min(C_"max"), C_"max" ≥ S(u) + p(u)';number='(1)'},
   @{kind='table';role='tbl';style='three-line';rows=@(@('列一','列二'),@('甲','11'),@('乙','55'))}
  )
- required=@('封面文本','中文直接格式保真验证','(1)','列一','55');forbidden=@('未填占位符')
+ required=@('封面文本','中文直接格式保真验证','range(3)','(1)','列一','55');forbidden=@('未填占位符')
 }
 $path=Join-Path $WorkDir 'plan.json';Write-WordJson -Value $plan -Path $path
 $output=Join-Path $WorkDir 'result.docx'
 & $engine -Mode build -Source $source -Plan $path -Out $output -Runtime $Runtime
 $qa=Get-Content ($output+'.qa.json') -Raw -Encoding UTF8|ConvertFrom-Json
-if($qa.errors.Count -or $qa.toc -ne 1 -or $qa.omaths -ne 1 -or $qa.tables -ne 1 -or $qa.checked_text_blocks -ne 2){throw 'Build verification failed'}
-# Verify three-line table borders & native OMML equation directly in the built DOCX
+if($qa.errors.Count -or $qa.toc -ne 1 -or $qa.omaths -ne 1 -or $qa.tables -ne 2 -or $qa.code_boxes -ne 1 -or $qa.checked_text_blocks -ne 2){throw 'Build verification failed'}
+# Verify code box (Table 1), three-line table (Table 2) & native OMML equation directly in the built DOCX
 $app=$null;$doc=$null
 try{
  $app=New-Object -ComObject Word.Application;$app.Visible=$false;$app.DisplayAlerts=0
  $doc=$app.Documents.Open($output,$false,$true,$false)
  if($doc.OMaths.Count -ne 1){throw 'Expected 1 native OMath equation'}
- $tb=$doc.Tables.Item(1)
+ $codeTb=$doc.Tables.Item(1)
+ if($codeTb.Rows.Count -ne 1 -or $codeTb.Columns.Count -ne 1 -or $codeTb.Borders.Item(-1).LineStyle -ne 1 -or $codeTb.Cell(1,1).Shading.BackgroundPatternColor -ne (248+249*256+250*65536)){throw 'Code box table formatting mismatch'}
+ $codeCell=$codeTb.Cell(1,1)
+ if($codeCell.Range.Paragraphs.Item(1).Format.KeepWithNext -ne 0 -or $codeCell.Range.Paragraphs.Item(1).Format.KeepTogether -ne 0){throw 'Unexpected pagination flag on code box paragraph'}
+ if($codeCell.Range.Paragraphs.Item(1).Range.Characters.Item(1).Font.Color -ne (0+128*256+0*65536)){throw 'Expected VS Code Light+ green comment color'}
+ if($codeCell.Range.Paragraphs.Item(2).Range.Characters.Item(1).Font.Color -ne (175+0*256+219*65536)){throw 'Expected VS Code Light+ purple control keyword color'}
+ $tb=$doc.Tables.Item(2)
  if($tb.Borders.Item(-2).LineStyle -ne 0 -or $tb.Borders.Item(-1).LineStyle -ne 1 -or $tb.Rows.Item(1).Borders.Item(-3).LineStyle -ne 1 -or $tb.Rows.Item(1).Range.Font.Bold -ne -1){throw 'Three-line table formatting mismatch'}
+ if($tb.Rows.Item(1).Range.ParagraphFormat.KeepWithNext -ne 0){throw 'Unexpected KeepWithNext black-square flag on table header cell'}
 }finally{if($doc){$doc.Close(0)};if($app){$app.Quit()}}
 # Verify special-whitespace guard rejects U+3000 and U+2007 in generated blocks
 $badSpacePlan=@{
@@ -76,5 +84,5 @@ $rejected=$false
 try{& $engine -Mode build -Source $source -Plan $path -Out (Join-Path $WorkDir 'must_not_exist.docx') -Runtime $Runtime}catch{$rejected=$_.Exception.Message -match 'mixed font'}
 if(-not $rejected -or (Test-Path (Join-Path $WorkDir 'must_not_exist.docx'))){throw 'Mixed-format fail-closed check failed'}
 if((Get-FileHash $source).Hash -ne $hash){throw 'Source mutation'}
-Write-WordJson -Value @{passed=8;runtime=$PSVersionTable.PSVersion.ToString();checks=@('effective direct formatting','SHA256 cache reuse','real TOC and role verification','native OMML equation with right-aligned number','academic three-line table formatting','special-whitespace rejection','mixed-value rejection','source hash unchanged')} -Path (Join-Path $WorkDir 'test_result.json')
-Write-Output 'TEST PASS: 8 behavioral checks'
+Write-WordJson -Value @{passed=9;runtime=$PSVersionTable.PSVersion.ToString();checks=@('effective direct formatting','SHA256 cache reuse','real TOC and role verification','VS Code Light+ syntax-highlighted 1x1 code box with zero pagination black-squares','native OMML equation with right-aligned number','academic three-line table formatting without cell KeepWithNext marks','special-whitespace rejection','mixed-value rejection','source hash unchanged')} -Path (Join-Path $WorkDir 'test_result.json')
+Write-Output 'TEST PASS: 9 behavioral checks'
