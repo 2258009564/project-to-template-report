@@ -21,12 +21,21 @@ import zipfile
 from pathlib import Path
 
 FORBIDDEN_DEFAULT = [
-    # AI / agent process leakage
+    # AI / agent / image-retouching / defensive process leakage
     "AI Agent",
     "Codex",
     "子代理",
     "模型额度",
     "自动生成报告",
+    "AI生成",
+    "AI 生成",
+    "大语言模型",
+    "聊天助手",
+    "P图",
+    "修图",
+    "后期添加",
+    "后期合成",
+    "伪造截图",
     "当前任务受阻",
     "等待用户操作",
     "下一步建议",
@@ -41,7 +50,7 @@ FORBIDDEN_DEFAULT = [
     "手写脚本替代手动录制",
     "本报告仅为设计方案",
     "不代表实际情况",
-    # Automation / harness tells that break manual-lab voice
+    # Automation / harness / defensive tells that break manual-lab voice
     "已填充学号",
     "安全暂停",
     "全链路闭环",
@@ -50,6 +59,10 @@ FORBIDDEN_DEFAULT = [
     "--reset-cookies",
     "32 位 Jet OLEDB",
     "桌面 UI 自动化树",
+    "Edge UIA",
+    "Web 宿主页面环境",
+    "兼容浏览器环境",
+    "个人密码全程不写入脚本",
     "TODO",
     "PLACEHOLDER",
     "XXXX",

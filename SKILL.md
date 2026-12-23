@@ -49,7 +49,7 @@ Visually inspect template patterns. Select role samples outside the cover, TOC a
 
 ## Structured content then one formatting pass
 
-Before inserting generated prose into Word, complete [content review](references/content-review.md), fix findings and recheck changed passages. Formatting-only work preserves supplied wording unless rewriting is authorized.
+Before inserting generated prose into Word, complete [content review](references/content-review.md), fix findings and recheck changed passages. For course and lab reports, keep the tone plain, grounded, and authentic to hands-on student work—eliminate all defensive or self-justifying wording as well as any mention of AI assistance, image retouching, or external automation harnesses. Formatting-only work preserves supplied wording unless rewriting is authorized.
 
 Read [plan schema and automation](references/vbs-word-automation.md). Prefer reusable `word_report.ps1`; PowerShell and VBS both call Word COM. VBS is an optional adapter, not a reason to regenerate boilerplate. `emit_word_vbs.py` remains a legacy scaffold for specialized edits.
 
