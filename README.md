@@ -8,7 +8,7 @@
 
 `project-to-template-report` 把整套流程打包成了可复用的 Skill：
 
-> **读懂模板 → 整理材料 → 撰写正文 → 独立审稿去“AI 腔” → 批量写入 Word → 逐页视觉验收**
+> **读懂模板 → 整理材料 → 撰写正文 → 独立审稿（朴素学生口吻）→ 静检并批量写入 Word → 拼版与逐页视觉验收**
 
 - **实测参考**：一句话发起，一次完成约 **15 页** Word 报告，用时约 **20 分钟**，消耗 Plus 五小时额度约 **8%**（实际耗时与消耗视模板复杂度、模型及本机环境而定）。
 - **不止哈理工能用**：任何学校的实验报告、课程设计模板都能直接套用，按模板实际样式自适应。
@@ -74,12 +74,13 @@ npx skills add 2258009564/project-to-template-report -g
 
 | 以前自己改 Word 的痛点 | 交给这个 Skill 之后 |
 | --- | --- |
-| **一改内容，老师模板就乱套** | 先读取模板**真实生效的字号、缩进、行距与分节**，在副本上写入；原封不动保住封面、页眉页脚与保护区，也不私造模板里没有的加粗小标题。 |
+| **一改内容，老师模板就乱套；封面下划线还参差不齐** | 先读取模板**真实生效的字号、缩进、行距与分节**，在副本上写入；原封不动保住封面、页眉页脚与保护区，不私造模板里没有的加粗小标题；中文封面字段改用**居中无边框封面信息表**（标签分散对齐 + 统一 `0.75pt` 黑色底框线），告别空格硬凑出来的歪斜下划线。 |
+| **多个实验合并成一份大报告，反复调分页改到崩溃** | 内置**多实验一键低 Token 流水线**（`run_report_pipeline.ps1` + `build_multi_lab_report.ps1`）：按模板克隆各实验表头与版式，单次隐藏 Word 会话完成写入、原生 PDF 导出与**确定性自动分页清理**（自动拉齐悬空表题、图文拆页与实验末尾不足 140 字的稀疏孤页）。 |
 | **模板写了“此处应有流程图/表格”** | 自动识别模板里的图表提示，不用反复叮嘱——按需生成流程图、架构图、UML、统计图与学术三线表，配齐图题表题并写入对应章节。 |
-| **代码贴进 Word 又丑又乱** | 先对照真实脚本核对逻辑并脱敏凭据，再放入**无“表x-x”编号的 1×1 Word 表格外框**，按 **VS Code Light+ 配色语法高亮**，控制行宽不折行。 |
+| **代码贴进 Word 又丑又乱** | 先对照真实脚本核对逻辑并脱敏凭据，再放入**无“表x-x”编号的 1×1 Word 表格外框**，按 **VS Code Light+ 配色语法高亮**（覆盖 Python、SQL、C/Java/JS、PowerShell 及 VBScript/QTP 等），并按列宽硬拦超长折行。 |
 | **公式和终端运行图难搞** | 数学公式生成原生可编辑 **Word OMML 公式**（自动右对齐编号）；需要命令行运行证据时调用真实终端自动截屏，不拿纯文本糊弄。 |
-| **AI 写出来一股“机翻/水字数味”** | 写入 Word 前先过一遍**独立审稿**：去掉生硬的“AI 腔”、严守证据边界（不编造实验数据、不把相关性说成因果），总结写实写透，不敷衍一两句。 |
-| **满屏黑点 `▪`、空行、跨页断行** | 禁用全角空格 `U+3000` 和无谓的段落黑点标记（`keepLines`/`keepNext`），更新目录与页码后**逐页渲染图片目视检查**，消灭孤行和异常留白。 |
+| **AI 写出来一股“机翻/套话/自证清白味”** | 写入 Word 前先过**独立审稿** + **构建前 0.2 秒自动静检**（`verify_report_qa.py --lint-plan`）：严守**朴素学生亲手实验口吻**，剔除 AI/企业套话、无谓破折号连用、防卫性自我辩解，以及 AI 协助、P 图修图和外部自动化脚本痕迹；严守证据边界，实验总结不少于 2 段写实写透，绝不编造数据。 |
+| **满屏黑点 `▪`、空行、编号错乱、跨页断行** | 禁用全角空格 `U+3000` 和无谓的段落黑点标记（`keepLines`/`keepNext`），自动校验图/表按章连续编号及与内嵌图片、数据表一一对应；导出 PDF 后生成逐页 PNG 和 **2×3 缩略图拼版**（`overview_*.png`），重点复核全分辨率封面与标黄异常页，消灭空白页和悬空表题。 |
 | **每次换会话都得重报学号姓名** | 授权后将常用信息与你的修改偏好保存在本地，下次直接复用；遇到必填信息缺失会先停下来一次性问清，绝不瞎猜或留空交差。 |
 
 ---
@@ -106,21 +107,21 @@ npx skills add 2258009564/project-to-template-report -g
 
 | 模块 | 依赖与职责 |
 | --- | --- |
-| **Word 自动化核心** | **Windows + Microsoft Word**；优先使用 PowerShell 7+（`pwsh`），未安装时自动以 Windows PowerShell 5.1 兼容模式运行。`scripts/word_report.ps1` 通过 Word COM 读取实际格式并批量写入。 |
-| **结构校验** | Python 辅助脚本（`extract_docx_contract.py` / `compare_docx_contracts.py`），校验 OOXML 结构、分节和模板约束。 |
-| **逐页视觉验收** | 将 Word 导出的内部 PDF 渲染为逐页图片进行检查（仓库不捆绑 `render_docx.py`，最终分页以 Word 为准）。 |
-| **命令行实跑截图** | Windows Terminal + PowerShell；`scripts/console_shot.ps1` 等命令执行成功后抓取真实窗口客户区，可选 Python + Pillow 自动裁边并保留原图。 |
-| **图示与项目取证** | 按任务按需加载，不强行启用无关模块。 |
+| **Word 自动化核心** | **Windows + Microsoft Word**；优先使用 PowerShell 7+（`pwsh`），未安装时自动以 Windows PowerShell 5.1 兼容模式运行。通用单报告由 `scripts/word_report.ps1` 读取实际格式并批量写入；多实验课程报告可走 `scripts/run_report_pipeline.ps1` + `scripts/build_multi_lab_report.ps1` 单会话流水线，集成封面信息表对齐、实验表头克隆、确定性自动分页清理与原生 PDF 导出（并生成 `*.qa.json`）。 |
+| **结构校验与自动 QA** | Python 辅助脚本：`extract_docx_contract.py` / `compare_docx_contracts.py` 校验 OOXML 结构、分节和模板约束；`scripts/verify_report_qa.py` 负责**构建前规划静检**（拦截禁词/防卫自辩/修图与自动化痕迹、`>84` 列代码行、缺图、浅薄总结与敏感凭据）及**构建后全量 QA**（OOXML 卫生、图/表连续编号与媒体数一致、零泄漏校验，输出 `*.qa_full.json`）。 |
+| **低 Token 视觉验收** | 仓库不捆绑外部 `render_docx.py`，最终分页以 Word 导出的原生 PDF 为准；`scripts/verify_report_qa.py` 结合 `python-docx`、`pypdfium2` 与 `pillow`（本机有 `uv` 时由流水线自动按需拉起依赖）可将 PDF 渲染为逐页 `page_*.png` 及紧凑 **2×3 缩略图拼版**（`overview_*.png`），自动标记空白页、稀疏尾页与悬空表题页，便于优先核验封面与异常页。 |
+| **命令行实跑截图** | Windows Terminal + PowerShell；`scripts/console_shot.ps1` 等命令执行成功后抓取真实窗口客户区，可选 Python + Pillow（`scripts/trim_console_shot.py`）自动裁边并保留原图。 |
+| **图示与项目取证** | 按任务按需加载（含 `scripts/lint_drawio.py` 图示检查），不强行启用无关模块。 |
 
 **适用边界**：
-- 内置生成器默认从指定锚点段落替换到文末（保留此前封面与分节）；多节实验报告或局部格式迁移需配合受限 COM/OOXML 适配。
+- 通用引擎 `word_report.ps1` 默认从指定锚点段落替换到文末（保留此前封面与分节）；多实验合并课程报告可直接走内置的 `run_report_pipeline.ps1` / `build_multi_lab_report.ps1` 一键流水线；任意局部书签改写或跨模板格式迁移仍需配合受限 COM/OOXML 适配。
 - 模板只决定格式，不替代真实数据；缺少必要实验结果或源码时会明确指出，不会凭空编造。
 - 仅支持纯网页聊天的界面无法操作本地文件和 Word，需使用具备本地工具权限的 AI 宿主。
 
 </details>
 
 <details>
-<summary><strong>⚙️ 手动克隆与 PowerShell 运行时切换</strong></summary>
+<summary><strong>⚙️ 手动克隆、多实验流水线与 PowerShell 运行时切换</strong></summary>
 
 ```sh
 git clone https://github.com/2258009564/project-to-template-report.git
@@ -128,14 +129,21 @@ git clone https://github.com/2258009564/project-to-template-report.git
 
 导入 AI 工具时请保持 `SKILL.md`、`references/` 和 `scripts/` 的相对目录结构不变。
 
-`word_report.ps1` 与 `test_word_report.ps1` 均支持 `-Runtime Auto`（默认优先 PowerShell 7，缺省回退 5.1）、`-Runtime PowerShell7`（缺失直接报错，不静默降级）和 `-Runtime WindowsPowerShell`：
+`word_report.ps1`、`build_multi_lab_report.ps1`、`run_report_pipeline.ps1` 与 `test_word_report.ps1` 均支持 `-Runtime Auto`（优先 PowerShell 7，缺省回退 5.1）、`-Runtime PowerShell7`（缺失直接报错，不静默降级）和 `-Runtime WindowsPowerShell`：
 
 ```powershell
-# 显式使用 PowerShell 7
+# 显式使用 PowerShell 7 提取模板格式
 pwsh -NoProfile -File scripts/word_report.ps1 -Runtime PowerShell7 -Mode inspect -Source template.docx -Out profile.json
 
 # 显式使用系统自带 Windows PowerShell 5.1
 powershell -NoProfile -File scripts/word_report.ps1 -Runtime WindowsPowerShell -Mode inspect -Source template.docx -Out profile.json
+
+# 多实验报告一键低 Token 流水线（静检 -> Word COM 构建与自动分页 + PDF -> 契约/OOXML QA + 2×3 拼版）
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/run_report_pipeline.ps1 -Source template.doc -Plan report_plan.json -Out result.docx -TemplateContract template_contract.json
+
+# 单独运行构建前规划静检 / 构建后 QA 与拼版渲染
+python scripts/verify_report_qa.py --lint-plan report_plan.json
+python scripts/verify_report_qa.py --docx result.docx --pdf result.pdf --template-contract template_contract.json --render-dir pages --qa-out qa_full.json
 ```
 
 PowerShell 脚本保留 UTF-8 BOM 以兼容 5.1 解析中文，生成的 JSON 统一为无 BOM UTF-8。详情见 [运行时与编码说明](references/vbs-word-automation.md#runtime-selection-and-encoding)。
@@ -162,5 +170,6 @@ python scripts/check_package.py
 
 ## 继续阅读与开源协议
 
-- 完整规则入口：[SKILL.md](SKILL.md) · 文案审稿：[content-review.md](references/content-review.md) · 本地记忆：[local-learning.md](references/local-learning.md) · 版式核验：[verification-and-delivery.md](references/verification-and-delivery.md)
+- 完整规则入口：[SKILL.md](SKILL.md) · 文案审稿：[content-review.md](references/content-review.md) · 自动化与规划 Schema：[vbs-word-automation.md](references/vbs-word-automation.md) · 本地记忆：[local-learning.md](references/local-learning.md) · 版式核验：[verification-and-delivery.md](references/verification-and-delivery.md)
+- 兄弟 Skill：如果你还需要把课程资料或知识点整理成中文教学讲义与期末复习 PDF，可以看看 [teaching-handout](https://github.com/2258009564/teaching-handout)。
 - 本项目基于 [MIT License](LICENSE) 开源。欢迎带着真实模板、使用反馈或可复现的问题提 Issue / PR（提交前请先脱敏个人信息）。
